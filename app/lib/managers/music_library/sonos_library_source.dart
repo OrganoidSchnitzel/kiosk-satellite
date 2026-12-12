@@ -116,7 +116,7 @@ class SonosLibrarySource extends LibrarySource {
   }
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async {
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async {
     final (items, _) = await _browse(item.id);
     return LibraryDetail(item: item, tracks: items);
   }
@@ -142,6 +142,7 @@ class SonosLibrarySource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     if (!pick.startsWith('sonos:')) return 'no_speaker';
     final raw = item.raw as Map? ?? const {};

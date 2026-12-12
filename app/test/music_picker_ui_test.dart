@@ -204,23 +204,24 @@ class _Source extends LibrarySource {
   );
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async => LibraryDetail(
-    item: item,
-    tracks: const [
-      LibraryItem(
-        id: 'library://track/1',
-        kind: LibraryKind.track,
-        title: 'Harbor Lights',
-        durationMs: 222000,
-      ),
-      LibraryItem(
-        id: 'library://track/3',
-        kind: LibraryKind.track,
-        title: 'Tidelines',
-        durationMs: 198000,
-      ),
-    ],
-  );
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async =>
+      LibraryDetail(
+        item: item,
+        tracks: const [
+          LibraryItem(
+            id: 'library://track/1',
+            kind: LibraryKind.track,
+            title: 'Harbor Lights',
+            durationMs: 222000,
+          ),
+          LibraryItem(
+            id: 'library://track/3',
+            kind: LibraryKind.track,
+            title: 'Tidelines',
+            durationMs: 198000,
+          ),
+        ],
+      );
 
   @override
   Future<String?> play(
@@ -228,5 +229,6 @@ class _Source extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async => null;
 }

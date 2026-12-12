@@ -497,6 +497,17 @@ class MusicLibraryManager extends Manager {
     }
   }
 
+  /// The order playlists were left in. A source that does not offer it
+  /// lists a playlist in its own order.
+  PlaylistSort get playlistSort {
+    final name = _settings.get(defs.libraryPlaylistSort);
+    return PlaylistSort.values.where((s) => s.name == name).firstOrNull ??
+        PlaylistSort.playlist;
+  }
+
+  Future<void> setPlaylistSort(PlaylistSort sort) =>
+      _settings.set(defs.libraryPlaylistSort, sort.name);
+
   /// Artists lists only the artists credited on an album.
   bool get albumArtists => _settings.get(defs.libraryAlbumArtists);
 
@@ -608,12 +619,14 @@ class MusicLibraryManager extends Manager {
     return result.ok;
   }
 
-  /// Play [item] on the followed speaker. Answers null, 'no_speaker' when
-  /// one of this source must be picked first, or the error.
+  /// Play [item] on the followed speaker, a playlist in [sort]. Answers
+  /// null, 'no_speaker' when one of this source must be picked first, or
+  /// the error.
   Future<String?> play(
     LibraryItem item,
     PlayMode mode, {
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     final src = source.value;
     if (src == null) return 'no_source';
@@ -621,7 +634,13 @@ class MusicLibraryManager extends Manager {
     // Queuing changes nothing that plays, so only a play waits.
     final changes = mode != PlayMode.next && mode != PlayMode.add;
     if (changes) _begin(item);
-    final error = await src.play(item, mode, pick: pick.value, within: within);
+    final error = await src.play(
+      item,
+      mode,
+      pick: pick.value,
+      within: within,
+      sort: sort,
+    );
     if (error != null && changes) _settle();
     if (error == null) {
       // A play by the source it came from; Play next and Add to queue

@@ -25,6 +25,8 @@ Browse shows each music provider with its logo, as Music Assistant does.
 
 The sort button next to the title of a Music Assistant list orders it **A to Z**, **Z to A**, **Recently played**, **Recently added** or **Most played**. Each list keeps its own order. On **Artists** the same menu has **Album artists only**, which leaves out artists who only appear on a few tracks, such as the contributors to a compilation. Home Assistant and Sonos lists keep the order the source gives them.
 
+A Music Assistant playlist has a sort button on its page, beside the menu button (⋮). It lists the tracks in **Playlist order**, the default, or **Newest first**, **Title**, **Artist**, **Album** or **Duration**. **Newest first** is the playlist's own order backwards, so the track added to the playlist last comes first. Music Assistant sorts the whole playlist, however long it is. The order is kept for every playlist on the device. **Play** and a tapped track play the playlist in the order the page shows, as Music Assistant's own page does. The button needs Music Assistant 2.11 or later: on 2.10, and for Home Assistant and Sonos playlists, a playlist keeps its own order.
+
 Picture, camera and text-to-speech sources in Home Assistant's media are left out, since a speaker has nothing to play from them.
 
 ### Hiding lists and folders

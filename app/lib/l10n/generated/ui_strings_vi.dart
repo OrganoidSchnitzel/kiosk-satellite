@@ -3274,6 +3274,24 @@ class UiStringsVi extends UiStrings {
   String get librarySortMostPlayed => 'Phát nhiều nhất';
 
   @override
+  String get libraryPlaylistOrder => 'Playlist order';
+
+  @override
+  String get librarySortNewestFirst => 'Newest first';
+
+  @override
+  String get librarySortTitle => 'Title';
+
+  @override
+  String get librarySortArtist => 'Artist';
+
+  @override
+  String get librarySortAlbum => 'Album';
+
+  @override
+  String get librarySortDuration => 'Duration';
+
+  @override
   String get libraryAlbumArtistsOnly => 'Chỉ nghệ sĩ của album';
 
   @override

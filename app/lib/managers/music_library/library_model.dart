@@ -105,6 +105,7 @@ class LibraryDetail {
     this.year,
     this.tracks = const [],
     this.shelves = const [],
+    this.sort,
   });
 
   final LibraryItem item;
@@ -112,6 +113,10 @@ class LibraryDetail {
 
   final List<LibraryItem> tracks;
   final List<LibraryShelf> shelves;
+
+  /// The order a playlist's [tracks] came in, where the source sorted
+  /// them. Null in the playlist's own order.
+  final PlaylistSort? sort;
 }
 
 /// How a play request lands in the queue.
@@ -145,6 +150,10 @@ class LibraryCategory {
 /// An order a library list comes in.
 enum LibrarySort { name, nameDesc, recentlyPlayed, recentlyAdded, mostPlayed }
 
+/// An order a playlist's tracks come in: the playlist's own, the last one
+/// added first, or by title, artist, album or length.
+enum PlaylistSort { playlist, newest, title, artist, album, duration }
+
 /// Thrown by a source when it cannot answer, with a message fit for the
 /// screen.
 class LibraryError implements Exception {
@@ -175,6 +184,10 @@ abstract class LibrarySource {
   /// The orders [list] takes, the first its default. Empty when the
   /// source lists in an order of its own.
   List<LibrarySort> get sorts => const [];
+
+  /// The orders [open] takes for a playlist's tracks, the first its
+  /// default. Empty when the source lists a playlist in its own order.
+  Future<List<PlaylistSort>> playlistSorts() async => const [];
 
   /// Whether [list] can leave out the artists credited on no album.
   bool get hasAlbumArtists => false;
@@ -243,16 +256,20 @@ abstract class LibrarySource {
   Future<LibraryPage> browseFolder(LibraryItem? folder) async =>
       LibraryPage.empty;
 
-  Future<LibraryDetail> open(LibraryItem item);
+  /// [item]'s page: its tracks, shelves and facts. A playlist's tracks
+  /// come in [sort], where [playlistSorts] offers it.
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort});
 
   /// Play [item] on the speaker [pick] names. [within] is the album or
-  /// playlist a track was tapped in, so the rest of it follows. Answers
-  /// null, or what went wrong.
+  /// playlist a track was tapped in, so the rest of it follows. A
+  /// playlist plays in [sort], the order its page shows. Answers null, or
+  /// what went wrong.
   Future<String?> play(
     LibraryItem item,
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   });
 
   Future<bool> setFavorite(LibraryItem item, bool favorite) async => false;

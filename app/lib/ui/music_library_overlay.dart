@@ -114,6 +114,9 @@ class _Opened {
   /// A folder lists its children as rows; anything else is a detail page.
   final bool folder;
   Future<Object>? future;
+
+  /// The orders a playlist's tracks can come in, for its sort button.
+  List<PlaylistSort> sorts = const [];
 }
 
 class MusicLibraryScreen extends StatefulWidget {
@@ -430,9 +433,15 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     LibraryItem item,
     PlayMode mode, {
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     final s = l10n(context);
-    final error = await c.musicLibrary.play(item, mode, within: within);
+    final error = await c.musicLibrary.play(
+      item,
+      mode,
+      within: within,
+      sort: sort,
+    );
     if (!mounted) return;
     if (error == 'no_speaker') {
       await _present(
@@ -480,7 +489,11 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     onClose: () => setState(() => _queueOpen = false),
   );
 
-  Future<void> _tap(LibraryItem item, {LibraryItem? within}) async {
+  Future<void> _tap(
+    LibraryItem item, {
+    LibraryItem? within,
+    PlaylistSort? sort,
+  }) async {
     // A Home Assistant root opened from the Browse page is a sidebar
     // entry too.
     if (item.expandable &&
@@ -491,7 +504,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     } else if (item.expandable) {
       _open(item);
     } else if (item.playable) {
-      await _play(item, PlayMode.replace, within: within);
+      await _play(item, PlayMode.replace, within: within, sort: sort);
     }
   }
 
@@ -1743,7 +1756,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     final library = c.musicLibrary;
     final current = library.sortFor(source, category);
     final albumArtists = category.key == 'artists' && source.hasAlbumArtists;
-    final options = <(String, bool, Future<void> Function())>[
+    await _choose(anchor, [
       for (final sort in source.sorts)
         (
           _sortName(s, sort),
@@ -1756,7 +1769,45 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
           library.albumArtists,
           () => library.setAlbumArtists(!library.albumArtists),
         ),
-    ];
+    ], lastApart: albumArtists);
+  }
+
+  /// The orders a playlist's tracks can come in, the one shown checked.
+  Future<void> _playlistSortMenu(
+    BuildContext anchor,
+    _Opened opened,
+    PlaylistSort shown,
+  ) async {
+    final s = l10n(context);
+    await _choose(anchor, [
+      for (final sort in opened.sorts)
+        (
+          switch (sort) {
+            PlaylistSort.playlist => s.libraryPlaylistOrder,
+            PlaylistSort.newest => s.librarySortNewestFirst,
+            PlaylistSort.title => s.librarySortTitle,
+            PlaylistSort.artist => s.librarySortArtist,
+            PlaylistSort.album => s.librarySortAlbum,
+            PlaylistSort.duration => s.librarySortDuration,
+          },
+          sort == shown,
+          () async {
+            await c.musicLibrary.setPlaylistSort(sort);
+            // Loaded again, in the new order.
+            opened.future = null;
+          },
+        ),
+    ]);
+  }
+
+  /// A menu of [options], each a label, whether it is checked and what
+  /// picking it does. A bottom sheet on a phone, a menu at [anchor]
+  /// elsewhere. [lastApart] sets the last option off with a divider.
+  Future<void> _choose(
+    BuildContext anchor,
+    List<(String, bool, Future<void> Function())> options, {
+    bool lastApart = false,
+  }) async {
     final scheme = Theme.of(context).colorScheme;
     Widget check(bool on) => Icon(
       Icons.check_rounded,
@@ -1777,7 +1828,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final (i, (label, on, run)) in options.indexed) ...[
-                      if (albumArtists && i == options.length - 1)
+                      if (lastApart && i == options.length - 1)
                         const Divider(height: 16),
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(
@@ -1810,7 +1861,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
           ),
           items: [
             for (final (i, (label, on, run)) in options.indexed) ...[
-              if (albumArtists && i == options.length - 1)
+              if (lastApart && i == options.length - 1)
                 const PopupMenuDivider(),
               PopupMenuItem(
                 value: run,
@@ -2285,6 +2336,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     EdgeInsets pad,
     List<LibraryItem> items, {
     LibraryItem? within,
+    PlaylistSort? sort,
     bool numbered = false,
     bool kindLabels = false,
     Widget? header,
@@ -2307,7 +2359,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
             number: numbered ? i + 1 : null,
             kindLabel: kindLabels ? _kindName(s, item.kind) : null,
             dense: layout == LibraryLayout.short,
-            onTap: () => _tap(item, within: within),
+            onTap: () => _tap(item, within: within, sort: sort),
             onMore: item.playable || item.kind == LibraryKind.artist
                 ? (anchor) => _menu(anchor, item, within: within)
                 : null,
@@ -2339,7 +2391,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     final source = _source!;
     final future = opened.future ??= opened.folder
         ? source.browse(opened.item)
-        : source.open(opened.item);
+        : _openItem(source, opened);
     final s = l10n(context);
     return FutureBuilder<Object>(
       key: ObjectKey(opened),
@@ -2384,10 +2436,22 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
             box.maxWidth < 640 ? LibraryLayout.narrow : layout,
             pad,
             detail,
+            opened,
           ),
         );
       },
     );
+  }
+
+  /// [opened]'s page. A playlist comes in the order playlists were left
+  /// in, and keeps the orders its source offers for the sort button.
+  Future<Object> _openItem(LibrarySource source, _Opened opened) async {
+    final item = opened.item;
+    if (item.kind != LibraryKind.playlist) return source.open(item);
+    final sorts = source.playlistSorts();
+    final detail = await source.open(item, sort: c.musicLibrary.playlistSort);
+    opened.sorts = await sorts;
+    return detail;
   }
 
   /// The facts under an album's title: kind, year, track count, length.
@@ -2412,6 +2476,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
     LibraryLayout layout,
     EdgeInsets pad,
     LibraryDetail detail,
+    _Opened opened,
   ) {
     final s = l10n(context);
     final theme = Theme.of(context);
@@ -2480,7 +2545,8 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
             if (playable) ...[
               if (layout == LibraryLayout.roomy)
                 FilledButton.icon(
-                  onPressed: () => _play(item, PlayMode.replace),
+                  onPressed: () =>
+                      _play(item, PlayMode.replace, sort: detail.sort),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(s.libraryPlay),
                 )
@@ -2488,12 +2554,27 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
                 IconButton.filled(
                   iconSize: short ? 26 : 30,
                   tooltip: s.libraryPlay,
-                  onPressed: () => _play(item, PlayMode.replace),
+                  onPressed: () =>
+                      _play(item, PlayMode.replace, sort: detail.sort),
                   icon: const Icon(Icons.play_arrow_rounded),
                 ),
               const SizedBox(width: 6),
             ],
             if (layout != LibraryLayout.roomy) const Spacer(),
+            if (opened.sorts.isNotEmpty) ...[
+              Builder(
+                builder: (anchor) => IconButton.outlined(
+                  tooltip: s.librarySort,
+                  onPressed: () => _playlistSortMenu(
+                    anchor,
+                    opened,
+                    detail.sort ?? PlaylistSort.playlist,
+                  ),
+                  icon: const Icon(Icons.sort_rounded),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
             Builder(
               builder: (anchor) => IconButton.outlined(
                 tooltip: s.libraryMore,
@@ -2514,6 +2595,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
         pad,
         tracks,
         within: item,
+        sort: detail.sort,
         numbered: numbered,
         header: Padding(
           padding: const EdgeInsets.only(bottom: 14),
@@ -2543,6 +2625,7 @@ class _MusicLibraryScreenState extends State<MusicLibraryScreen>
                     pad.copyWith(left: 0),
                     tracks,
                     within: item,
+                    sort: detail.sort,
                     numbered: numbered,
                   ),
           ),

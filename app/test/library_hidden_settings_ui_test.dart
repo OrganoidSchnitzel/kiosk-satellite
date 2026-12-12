@@ -92,7 +92,7 @@ class _Source extends LibrarySource {
       );
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async =>
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async =>
       LibraryDetail(item: item);
 
   @override
@@ -101,5 +101,6 @@ class _Source extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async => null;
 }

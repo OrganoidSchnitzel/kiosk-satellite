@@ -118,7 +118,7 @@ class HaLibrarySource extends LibrarySource {
   }
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async {
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async {
     final node = await _browse(item);
     final children = _items(node['children']);
     final opened = _item(node);
@@ -189,6 +189,7 @@ class HaLibrarySource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     final entity = pick.startsWith('ha:') ? pick.substring(3) : '';
     if (entity.isEmpty) return 'no_speaker';

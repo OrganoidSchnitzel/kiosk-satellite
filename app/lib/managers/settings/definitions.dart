@@ -12714,6 +12714,18 @@ const libraryAlbumArtists = SettingDef<bool>(
   hidden: true,
 );
 
+/// The order a playlist's tracks were left in on its page: a
+/// PlaylistSort name. Hidden: set from the sort menu of a playlist.
+const libraryPlaylistSort = SettingDef<String>(
+  key: 'library.playlist_sort',
+  type: SettingType.string,
+  defaultValue: 'playlist',
+  title: 'Playlist sort',
+  description: "Internal: the order a playlist's tracks were left in.",
+  category: 'Sendspin',
+  hidden: true,
+);
+
 /// Timer group position as "x,y" fractions of the free area.
 /// Saved by dragging and kept local to this device.
 const voiceTimerPosition = SettingDef<String>(
@@ -17226,6 +17238,7 @@ const List<SettingDef<Object>> allSettings = [
   libraryHidden,
   librarySort,
   libraryAlbumArtists,
+  libraryPlaylistSort,
   sendspinSonosHosts,
   sendspinShowPlayer,
   sendspinPlayerSize,

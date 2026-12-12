@@ -74,6 +74,70 @@ class MaLibrarySource extends LibrarySource {
   @override
   bool get hasAlbumArtists => true;
 
+  /// The orders the server sorts a playlist's tracks in, from 2.11. A
+  /// server from before has no sort_options and lists a playlist in its
+  /// own order only.
+  @override
+  Future<List<PlaylistSort>> playlistSorts() =>
+      _playlistSorts ??= _probePlaylistSorts();
+
+  Future<List<PlaylistSort>>? _playlistSorts;
+
+  Future<List<PlaylistSort>> _probePlaylistSorts() async {
+    try {
+      final options = await _list('music/sort_options', {
+        'listing': 'playlist_tracks',
+      });
+      final fields = {
+        for (final o in options) '${o['field']}': o['supports_direction'],
+      };
+      if (!fields.containsKey('position')) return const [];
+      return [
+        for (final sort in PlaylistSort.values)
+          if (_playlistSortFields[sort] case (final field, final direction)
+              when fields.containsKey(field) &&
+                  (direction == 'asc' || fields[field] == true))
+            sort,
+      ];
+    } on Object {
+      // Asked again on the next open, once the server answers.
+      _playlistSorts = null;
+      return const [];
+    }
+  }
+
+  /// The sort_field and sort_direction of each order. Newest first is the
+  /// playlist's own order backwards: timestamp_added is when a track came
+  /// into Music Assistant's library, not into the playlist.
+  static const _playlistSortFields = {
+    PlaylistSort.playlist: ('position', 'asc'),
+    PlaylistSort.newest: ('position', 'desc'),
+    PlaylistSort.title: ('name', 'asc'),
+    PlaylistSort.artist: ('artist_name', 'asc'),
+    PlaylistSort.album: ('album_name', 'asc'),
+    PlaylistSort.duration: ('duration', 'asc'),
+  };
+
+  /// [sort] where the server offers it and it is not the playlist's own
+  /// order, else null.
+  Future<PlaylistSort?> _offeredSort(PlaylistSort? sort) async =>
+      sort == null ||
+          sort == PlaylistSort.playlist ||
+          !(await playlistSorts()).contains(sort)
+      ? null
+      : sort;
+
+  /// The arguments that sort a playlist's tracks, by the server, before
+  /// they are paged or played.
+  static Map<String, Object?> _sortArgs(PlaylistSort? sort) =>
+      switch (_playlistSortFields[sort]) {
+        (final field, final direction) when sort != PlaylistSort.playlist => {
+          'sort_field': field,
+          'sort_direction': direction,
+        },
+        _ => const {},
+      };
+
   @override
   List<LibraryCategory> get categories => [
     for (final e in _lists.entries) LibraryCategory(e.key, e.value),
@@ -530,7 +594,7 @@ class MaLibrarySource extends LibrarySource {
       '${raw['name'] ?? ''}\u0000${raw['version'] ?? ''}'.toLowerCase();
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async {
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async {
     final raw = item.raw as Map? ?? const {};
     switch (item.kind) {
       case LibraryKind.album:
@@ -543,10 +607,19 @@ class MaLibrarySource extends LibrarySource {
           tracks: tracks,
         );
       case LibraryKind.playlist:
+        final sorted = await _offeredSort(sort);
         return LibraryDetail(
           item: item,
+          sort: sorted,
           tracks: _items(
-            await _call('music/playlists/playlist_tracks', _ref(item)),
+            await _call('music/playlists/playlist_tracks', {
+              ..._ref(item),
+              // 2.11 sorts the whole playlist, then hands out the first 500
+              // unless asked for all of it. 2.10 hands out all of it and
+              // takes neither.
+              'limit': 0,
+              ..._sortArgs(sorted),
+            }),
           ),
         );
       case LibraryKind.podcast:
@@ -600,12 +673,16 @@ class MaLibrarySource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     final queue = await _queueOf(pick);
     if (queue.isEmpty) return 'no_speaker';
     // A track tapped inside an album or playlist plays the rest of it
     // from there.
     final inside = within != null && item.kind == LibraryKind.track;
+    // A playlist plays in the order its page shows, as on Music
+    // Assistant's own page: sorted first, then started at the track.
+    final playlist = (inside ? within : item).kind == LibraryKind.playlist;
     try {
       await _call('player_queues/play_media', {
         'queue_id': queue,
@@ -618,6 +695,7 @@ class MaLibrarySource extends LibrarySource {
         },
         'radio_mode': mode == PlayMode.radio,
         if (inside) 'start_item': (item.raw as Map?)?['item_id'],
+        if (playlist) ..._sortArgs(sort),
       });
       return null;
     } on LibraryError catch (e) {

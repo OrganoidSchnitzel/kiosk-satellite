@@ -54,6 +54,27 @@ Map<String, Object?> _track(String id, String name, {int duration = 200}) => {
   'image': {'path': 'x', 'proxy_id': 'p$id'},
 };
 
+/// The sort options Music Assistant 2.11 offers for a playlist's tracks,
+/// as music/sort_options lists them.
+List<Map<String, Object?>> _playlistSortOptions([
+  List<String> fields = const [
+    'position',
+    'timestamp_added',
+    'name',
+    'artist_name',
+    'album_name',
+    'duration',
+  ],
+]) => [
+  for (final field in fields)
+    {
+      'field': field,
+      'supports_direction': true,
+      'default_direction': field == 'timestamp_added' ? 'desc' : 'asc',
+      'label_key': field,
+    },
+];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -588,6 +609,186 @@ void main() {
       expect(args['media'], 'library://playlist/5');
       expect(args['start_item'], '7');
       expect(args['option'], 'replace');
+    });
+
+    group('a playlist', () {
+      final playlist = LibraryItem(
+        id: 'library://playlist/5',
+        kind: LibraryKind.playlist,
+        title: 'Night Shift',
+        raw: const {'item_id': '5', 'provider': 'library'},
+      );
+
+      test('lists its tracks in the order picked, sorted by the server, '
+          'all of them', () async {
+        final ma = _FakeMa()
+          ..answers['music/sort_options'] = _playlistSortOptions()
+          ..answers['music/playlists/playlist_tracks'] = [
+            _track('7', 'Tidelines'),
+          ];
+        final s = source(ma);
+        expect(await s.playlistSorts(), PlaylistSort.values);
+        final opened = <PlaylistSort?>[];
+        for (final sort in [null, ...PlaylistSort.values]) {
+          final detail = await s.open(playlist, sort: sort);
+          expect(detail.tracks.single.title, 'Tidelines');
+          opened.add(detail.sort);
+        }
+        final listed = [
+          for (final (command, args) in ma.calls)
+            if (command == 'music/playlists/playlist_tracks') args,
+        ];
+        expect(listed.first, {
+          'item_id': '5',
+          'provider_instance_id_or_domain': 'library',
+          'limit': 0,
+        });
+        expect(
+          [
+            for (final args in listed)
+              (args['sort_field'], args['sort_direction']),
+          ],
+          [
+            // No order asked for and the playlist's own: the server's
+            // default, the playlist order.
+            (null, null),
+            (null, null),
+            ('position', 'desc'),
+            ('name', 'asc'),
+            ('artist_name', 'asc'),
+            ('album_name', 'asc'),
+            ('duration', 'asc'),
+          ],
+        );
+        expect(opened, [
+          null,
+          null,
+          PlaylistSort.newest,
+          PlaylistSort.title,
+          PlaylistSort.artist,
+          PlaylistSort.album,
+          PlaylistSort.duration,
+        ]);
+        // The server is asked once what it sorts a playlist by.
+        expect(
+          ma.calls.where((c) => c.$1 == 'music/sort_options'),
+          hasLength(1),
+        );
+        expect(ma.calls.firstWhere((c) => c.$1 == 'music/sort_options').$2, {
+          'listing': 'playlist_tracks',
+        });
+      });
+
+      test('keeps its own order on Music Assistant 2.10', () async {
+        // 2.10 has no music/sort_options and ignores sort_field.
+        final ma = _FakeMa()
+          ..answers['music/playlists/playlist_tracks'] = [
+            _track('7', 'Tidelines'),
+          ];
+        final s = source(ma);
+        expect(await s.playlistSorts(), isEmpty);
+        final detail = await s.open(playlist, sort: PlaylistSort.newest);
+        expect(detail.sort, isNull);
+        expect(detail.tracks.single.title, 'Tidelines');
+        final listed = ma.calls.last.$2;
+        expect(listed.containsKey('sort_field'), isFalse);
+        expect(listed.containsKey('sort_direction'), isFalse);
+        // Asked again, so a server that answers later sorts.
+        ma.answers['music/sort_options'] = _playlistSortOptions();
+        expect(await s.playlistSorts(), PlaylistSort.values);
+      });
+
+      test('takes only the orders the server offers', () async {
+        final ma = _FakeMa()
+          ..answers['music/sort_options'] = _playlistSortOptions([
+            'position',
+            'name',
+          ])
+          ..answers['music/playlists/playlist_tracks'] = <Object>[];
+        final s = source(ma);
+        expect(await s.playlistSorts(), [
+          PlaylistSort.playlist,
+          PlaylistSort.newest,
+          PlaylistSort.title,
+        ]);
+        final detail = await s.open(playlist, sort: PlaylistSort.album);
+        expect(detail.sort, isNull);
+        expect(ma.calls.last.$2.containsKey('sort_field'), isFalse);
+
+        // A position that cannot go backwards gives no Newest first.
+        final fixed = _FakeMa()
+          ..answers['music/sort_options'] = [
+            {'field': 'position', 'supports_direction': false},
+            ..._playlistSortOptions(['duration']),
+          ];
+        expect(await source(fixed).playlistSorts(), [
+          PlaylistSort.playlist,
+          PlaylistSort.duration,
+        ]);
+      });
+
+      test('a track tapped in Newest first plays the playlist in that '
+          'order, from the track', () async {
+        final ma = _FakeMa()..answers['player_queues/play_media'] = null;
+        final track = LibraryItem(
+          id: 'library://track/7',
+          kind: LibraryKind.track,
+          title: 'Tidelines',
+          raw: _track('7', 'Tidelines'),
+        );
+        final s = source(ma);
+        expect(
+          await s.play(
+            track,
+            PlayMode.replace,
+            pick: 'ma:living',
+            within: playlist,
+            sort: PlaylistSort.newest,
+          ),
+          isNull,
+        );
+        expect(ma.calls.last.$2, {
+          'queue_id': 'living',
+          'media': 'library://playlist/5',
+          'option': 'replace',
+          'radio_mode': false,
+          'start_item': '7',
+          'sort_field': 'position',
+          'sort_direction': 'desc',
+        });
+        // The page's Play button: the whole playlist in that order.
+        await s.play(
+          playlist,
+          PlayMode.replace,
+          pick: 'ma:living',
+          sort: PlaylistSort.title,
+        );
+        expect(ma.calls.last.$2['media'], 'library://playlist/5');
+        expect(ma.calls.last.$2['sort_field'], 'name');
+        expect(ma.calls.last.$2.containsKey('start_item'), isFalse);
+        // In the playlist's own order, and in an album, nothing to sort.
+        await s.play(
+          track,
+          PlayMode.replace,
+          pick: 'ma:living',
+          within: playlist,
+          sort: PlaylistSort.playlist,
+        );
+        expect(ma.calls.last.$2.containsKey('sort_field'), isFalse);
+        await s.play(
+          track,
+          PlayMode.replace,
+          pick: 'ma:living',
+          within: const LibraryItem(
+            id: 'library://album/3',
+            kind: LibraryKind.album,
+            title: 'Glass Harbor',
+          ),
+          sort: PlaylistSort.newest,
+        );
+        expect(ma.calls.last.$2['start_item'], '7');
+        expect(ma.calls.last.$2.containsKey('sort_field'), isFalse);
+      });
     });
 
     test('plays on this device through its own queue', () async {
@@ -1265,6 +1466,127 @@ void main() {
       ('an Echo Show 5', const Size(960, 480)),
       ('a phone', const Size(390, 844)),
     ]) {
+      testWidgets('a playlist sorts, keeps its order and plays in it on '
+          '$name', (tester) async {
+        const playlist = LibraryItem(
+          id: 'library://playlist/5',
+          kind: LibraryKind.playlist,
+          title: 'Night Shift',
+          expandable: true,
+        );
+        final source = _FakeSource(
+          playlist,
+          playlistOrders: PlaylistSort.values,
+        );
+        final c = await container(source: source);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        c.musicLibrary.pick.value = 'ma:living';
+        c.musicLibrary.visible.value = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Stack(children: [MusicLibraryOverlay(container: c)]),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Night Shift').first);
+        await tester.pumpAndSettle();
+        // In playlist order until another is picked.
+        expect(source.openedIn.last, ('Night Shift', PlaylistSort.playlist));
+        expect(find.text('Track 1'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Sort'));
+        await tester.pumpAndSettle();
+        for (final label in [
+          'Playlist order',
+          'Newest first',
+          'Title',
+          'Artist',
+          'Album',
+          'Duration',
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        await tester.tap(find.text('Newest first'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(source.openedIn.last, ('Night Shift', PlaylistSort.newest));
+        expect(c.musicLibrary.playlistSort, PlaylistSort.newest);
+
+        // A track plays the playlist from it, in the order shown, and so
+        // does the page's Play button.
+        await tester.tap(find.text('Track 3'));
+        await tester.pump();
+        expect(source.played.last, (
+          'Track 3',
+          'Night Shift',
+          PlaylistSort.newest,
+        ));
+        final play = find.widgetWithText(FilledButton, 'Play');
+        await tester.tap(
+          play.evaluate().isNotEmpty ? play : find.byTooltip('Play').first,
+        );
+        await tester.pump();
+        expect(source.played.last, ('Night Shift', null, PlaylistSort.newest));
+
+        // Kept for the next playlist opened.
+        expect(c.musicLibrary.backHandler?.call(), isTrue);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Night Shift').first);
+        await tester.pumpAndSettle();
+        expect(source.openedIn.last, ('Night Shift', PlaylistSort.newest));
+        c.musicLibrary.visible.value = false;
+        await tester.pump();
+      });
+    }
+
+    testWidgets('a playlist the source cannot sort has no sort button', (
+      tester,
+    ) async {
+      // A Home Assistant or Sonos playlist, or Music Assistant 2.10.
+      const playlist = LibraryItem(
+        id: 'library://playlist/5',
+        kind: LibraryKind.playlist,
+        title: 'Night Shift',
+        expandable: true,
+      );
+      final source = _FakeSource(playlist);
+      final c = await container(source: source);
+      await c.musicLibrary.setPlaylistSort(PlaylistSort.newest);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      c.musicLibrary.pick.value = 'ma:living';
+      c.musicLibrary.visible.value = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(children: [MusicLibraryOverlay(container: c)]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Night Shift').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Track 1'), findsOneWidget);
+      expect(find.byTooltip('Sort'), findsNothing);
+      await tester.tap(find.text('Track 3'));
+      await tester.pump();
+      expect(source.played.last, ('Track 3', 'Night Shift', null));
+      // Past the wait for the player to report the play.
+      await tester.pump(const Duration(seconds: 16));
+      c.musicLibrary.visible.value = false;
+      await tester.pump();
+    });
+
+    for (final (name, size) in [
+      ('a tablet', const Size(1280, 800)),
+      ('an Echo Show 5', const Size(960, 480)),
+      ('a phone', const Size(390, 844)),
+    ]) {
       testWidgets('Genres lists the genres and opens one on $name', (
         tester,
       ) async {
@@ -1811,16 +2133,29 @@ class _GenreSource extends _FakeSource {
   }
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) {
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) {
     opened.add(item);
     return super.open(item);
   }
 }
 
 class _FakeSource extends LibrarySource {
-  _FakeSource(this.album);
+  _FakeSource(this.album, {this.playlistOrders = const []});
 
   final LibraryItem album;
+
+  /// The orders a playlist's tracks come in, none by default.
+  final List<PlaylistSort> playlistOrders;
+
+  @override
+  Future<List<PlaylistSort>> playlistSorts() async => playlistOrders;
+
+  /// Each page opened, with the order asked for.
+  final openedIn = <(String, PlaylistSort?)>[];
+
+  /// Each play: what played, the album or playlist it was tapped in and
+  /// the order.
+  final played = <(String, String?, PlaylistSort?)>[];
 
   @override
   String get key => 'ma';
@@ -1901,20 +2236,26 @@ class _FakeSource extends LibrarySource {
   ];
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async => LibraryDetail(
-    item: item,
-    year: 2024,
-    tracks: [
-      for (var i = 1; i <= 12; i++)
-        LibraryItem(
-          id: 't$i',
-          kind: LibraryKind.track,
-          title: 'Track $i',
-          subtitle: 'Juniper Lane',
-          durationMs: 200000,
-        ),
-    ],
-  );
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async {
+    openedIn.add((item.title, sort));
+    return LibraryDetail(
+      item: item,
+      year: 2024,
+      sort: sort != PlaylistSort.playlist && playlistOrders.contains(sort)
+          ? sort
+          : null,
+      tracks: [
+        for (var i = 1; i <= 12; i++)
+          LibraryItem(
+            id: 't$i',
+            kind: LibraryKind.track,
+            title: 'Track $i',
+            subtitle: 'Juniper Lane',
+            durationMs: 200000,
+          ),
+      ],
+    );
+  }
 
   @override
   Future<String?> play(
@@ -1922,7 +2263,11 @@ class _FakeSource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
-  }) async => null;
+    PlaylistSort? sort,
+  }) async {
+    played.add((item.title, within?.title, sort));
+    return null;
+  }
 }
 
 class _VoiceSource extends LibrarySource {
@@ -1950,7 +2295,7 @@ class _VoiceSource extends LibrarySource {
   ];
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async =>
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async =>
       LibraryDetail(item: item);
 
   @override
@@ -1959,6 +2304,7 @@ class _VoiceSource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     played.add((item.title, mode, pick));
     return null;

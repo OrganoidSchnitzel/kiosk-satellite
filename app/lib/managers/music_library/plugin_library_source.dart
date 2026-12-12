@@ -70,7 +70,7 @@ class PluginLibrarySource extends LibrarySource {
   }
 
   @override
-  Future<LibraryDetail> open(LibraryItem item) async {
+  Future<LibraryDetail> open(LibraryItem item, {PlaylistSort? sort}) async {
     final raw = await _call('open', {'item': item.id});
     if (raw is! Map) return LibraryDetail(item: item);
     final own = itemFrom(raw['item']);
@@ -83,6 +83,7 @@ class PluginLibrarySource extends LibrarySource {
     PlayMode mode, {
     required String pick,
     LibraryItem? within,
+    PlaylistSort? sort,
   }) async {
     if (pick != this.pick) return 'no_speaker';
     try {

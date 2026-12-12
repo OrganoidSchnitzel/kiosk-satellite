@@ -12513,6 +12513,66 @@
       ]
     }
   },
+  "libraryPlaylistOrder": "Playlist order",
+  "@libraryPlaylistOrder": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the tracks in the order the playlist keeps them, the first one added first. The default.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
+  "librarySortNewestFirst": "Newest first",
+  "@librarySortNewestFirst": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the playlist's own order backwards, so the track added to the playlist last comes first.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
+  "librarySortTitle": "Title",
+  "@librarySortTitle": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the tracks in alphabetical order by their title.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
+  "librarySortArtist": "Artist",
+  "@librarySortArtist": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the tracks in alphabetical order by their artist's name.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
+  "librarySortAlbum": "Album",
+  "@librarySortAlbum": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the tracks in alphabetical order by the name of their album.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
+  "librarySortDuration": "Duration",
+  "@librarySortDuration": {
+    "context": "Music Library",
+    "description": "Sort menu option on a playlist's page: the tracks by their length, the shortest first.",
+    "x-locations": {
+      "device": [
+        "Kiosk menu > Music Library"
+      ]
+    }
+  },
   "libraryAlbumArtistsOnly": "Tylko wykonawcy albumów",
   "@libraryAlbumArtistsOnly": {
     "context": "Music Library",

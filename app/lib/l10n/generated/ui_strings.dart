@@ -5841,6 +5841,42 @@ abstract class UiStrings {
   /// **'Most played'**
   String get librarySortMostPlayed;
 
+  /// Sort menu option on a playlist's page: the tracks in the order the playlist keeps them, the first one added first. The default.
+  ///
+  /// In en, this message translates to:
+  /// **'Playlist order'**
+  String get libraryPlaylistOrder;
+
+  /// Sort menu option on a playlist's page: the playlist's own order backwards, so the track added to the playlist last comes first.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get librarySortNewestFirst;
+
+  /// Sort menu option on a playlist's page: the tracks in alphabetical order by their title.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get librarySortTitle;
+
+  /// Sort menu option on a playlist's page: the tracks in alphabetical order by their artist's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist'**
+  String get librarySortArtist;
+
+  /// Sort menu option on a playlist's page: the tracks in alphabetical order by the name of their album.
+  ///
+  /// In en, this message translates to:
+  /// **'Album'**
+  String get librarySortAlbum;
+
+  /// Sort menu option on a playlist's page: the tracks by their length, the shortest first.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get librarySortDuration;
+
   /// Checkable option in the Artists sort menu. Lists only artists credited on an album, leaving out artists who only appear on single tracks of compilations.
   ///
   /// In en, this message translates to:

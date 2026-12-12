@@ -3193,6 +3193,24 @@ class UiStringsZh extends UiStrings {
   String get librarySortMostPlayed => '最常播放';
 
   @override
+  String get libraryPlaylistOrder => 'Playlist order';
+
+  @override
+  String get librarySortNewestFirst => 'Newest first';
+
+  @override
+  String get librarySortTitle => 'Title';
+
+  @override
+  String get librarySortArtist => 'Artist';
+
+  @override
+  String get librarySortAlbum => 'Album';
+
+  @override
+  String get librarySortDuration => 'Duration';
+
+  @override
   String get libraryAlbumArtistsOnly => '仅专辑艺人';
 
   @override
@@ -22009,6 +22027,24 @@ class UiStringsZhCn extends UiStringsZh {
 
   @override
   String get librarySortMostPlayed => '最常播放';
+
+  @override
+  String get libraryPlaylistOrder => 'Playlist order';
+
+  @override
+  String get librarySortNewestFirst => 'Newest first';
+
+  @override
+  String get librarySortTitle => 'Title';
+
+  @override
+  String get librarySortArtist => 'Artist';
+
+  @override
+  String get librarySortAlbum => 'Album';
+
+  @override
+  String get librarySortDuration => 'Duration';
 
   @override
   String get libraryAlbumArtistsOnly => '仅专辑艺人';
